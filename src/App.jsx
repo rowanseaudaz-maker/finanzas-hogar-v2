@@ -47,19 +47,19 @@ export default function App() {
   const cargarTodo = async () => {
     setCargando(true)
     try {
-      const { data: gComp } = await supabase.from('gastos_compartidos').select('*')
+      const { data: gComp } = await supabase.from('gastos_compartidos').select('*').order('id', { ascending: true })
       setGastosCompartidos(gComp || [])
 
-      const { data: ing } = await supabase.from('ingresos').select('*')
+      const { data: ing } = await supabase.from('ingresos').select('*').order('id', { ascending: true })
       setIngresos(ing || [])
 
-      const { data: gProp } = await supabase.from('gastos_propios').select('*')
+      const { data: gProp } = await supabase.from('gastos_propios').select('*').order('id', { ascending: true })
       setGastosPropios(gProp || [])
 
-      const { data: tarj } = await supabase.from('tarjetas').select('*')
+      const { data: tarj } = await supabase.from('tarjetas').select('*').order('id', { ascending: true })
       setTarjetas(tarj || [])
 
-      const { data: cons } = await supabase.from('consumos_tarjetas').select('*')
+      const { data: cons } = await supabase.from('consumos_tarjetas').select('*').order('id', { ascending: true })
       setConsumosTarjetas(cons || [])
 
       const { data: aho } = await supabase.from('ahorros').select('*')
@@ -99,21 +99,33 @@ export default function App() {
     return !!pagosEstado[`${tipo}_${id}_${persona}_${periodo}`]
   }
 
-  // ACCIONES SUPABASE
+  // ACCIONES SUPABASE CON CAPTURA DE ERRORES
   const agregarGastoComp = async (e) => {
     e.preventDefault()
-    if (!nuevoGastoComp.concepto || !nuevoGastoComp.monto) return
-    // Sin período para que se mantengan fijos mes a mes
-    await supabase.from('gastos_compartidos').insert([{
-      concepto: nuevoGastoComp.concepto,
-      monto: parseFloat(nuevoGastoComp.monto)
-    }])
+    const montoNum = parseFloat(nuevoGastoComp.monto)
+    if (!nuevoGastoComp.concepto.trim() || isNaN(montoNum)) return
+
+    const payload = {
+      concepto: nuevoGastoComp.concepto.trim(),
+      monto: montoNum
+    }
+
+    const { error } = await supabase.from('gastos_compartidos').insert([payload])
+    if (error) {
+      alert('Error al guardar en Supabase (gastos_compartidos): ' + error.message)
+      console.error(error)
+      return
+    }
+
     setNuevoGastoComp({ concepto: '', monto: '' })
     cargarTodo()
   }
 
   const borrarItem = async (tabla, id) => {
-    await supabase.from(tabla).delete().eq('id', id)
+    const { error } = await supabase.from(tabla).delete().eq('id', id)
+    if (error) {
+      alert(`Error al eliminar de ${tabla}: ` + error.message)
+    }
     cargarTodo()
   }
 
@@ -121,69 +133,101 @@ export default function App() {
     const nuevoValor = prompt(`Editar ${campoActual}:`, valorActual)
     if (nuevoValor === null || nuevoValor === '') return
     const valorParsed = !isNaN(nuevoValor) ? parseFloat(nuevoValor) : nuevoValor
-    await supabase.from(tabla).update({ [campoActual]: valorParsed }).eq('id', id)
+
+    const { error } = await supabase.from(tabla).update({ [campoActual]: valorParsed }).eq('id', id)
+    if (error) {
+      alert(`Error al editar en ${tabla}: ` + error.message)
+    }
     cargarTodo()
   }
 
   const agregarIngreso = async (e) => {
     e.preventDefault()
-    if (!nuevoIngreso.descripcion || !nuevoIngreso.monto) return
-    await supabase.from('ingresos').insert([{
+    const montoNum = parseFloat(nuevoIngreso.monto)
+    if (!nuevoIngreso.descripcion.trim() || isNaN(montoNum)) return
+
+    const { error } = await supabase.from('ingresos').insert([{
       persona: nuevoIngreso.persona,
-      descripcion: nuevoIngreso.descripcion,
-      monto: parseFloat(nuevoIngreso.monto),
+      descripcion: nuevoIngreso.descripcion.trim(),
+      monto: montoNum,
       periodo
     }])
+
+    if (error) {
+      alert('Error al guardar ingreso: ' + error.message)
+      return
+    }
+
     setNuevoIngreso({ persona: nuevoIngreso.persona, descripcion: '', monto: '' })
     cargarTodo()
   }
 
   const agregarGastoPropio = async (e) => {
     e.preventDefault()
-    if (!nuevoGastoPropio.descripcion || !nuevoGastoPropio.monto) return
-    // Sin período para que se mantengan fijos mes a mes
-    await supabase.from('gastos_propios').insert([{
+    const montoNum = parseFloat(nuevoGastoPropio.monto)
+    if (!nuevoGastoPropio.descripcion.trim() || isNaN(montoNum)) return
+
+    const { error } = await supabase.from('gastos_propios').insert([{
       persona: nuevoGastoPropio.persona,
-      descripcion: nuevoGastoPropio.descripcion,
-      monto: parseFloat(nuevoGastoPropio.monto)
+      descripcion: nuevoGastoPropio.descripcion.trim(),
+      monto: montoNum
     }])
+
+    if (error) {
+      alert('Error al guardar gasto propio: ' + error.message)
+      return
+    }
+
     setNuevoGastoPropio({ persona: nuevoGastoPropio.persona, descripcion: '', monto: '' })
     cargarTodo()
   }
 
   const agregarTarjeta = async (e) => {
     e.preventDefault()
-    if (!nuevaTarjeta.nombre) return
-    await supabase.from('tarjetas').insert([nuevaTarjeta])
+    if (!nuevaTarjeta.nombre.trim()) return
+    const { error } = await supabase.from('tarjetas').insert([{ persona: nuevaTarjeta.persona, nombre: nuevaTarjeta.nombre.trim() }])
+    if (error) {
+      alert('Error al crear tarjeta: ' + error.message)
+      return
+    }
     setNuevaTarjeta({ persona: nuevaTarjeta.persona, nombre: '' })
     cargarTodo()
   }
 
   const agregarConsumo = async (e) => {
     e.preventDefault()
-    if (!nuevoConsumo.tarjetaId || !nuevoConsumo.montoCuota) return
+    const montoNum = parseFloat(nuevoConsumo.montoCuota)
+    if (!nuevoConsumo.tarjetaId || isNaN(montoNum)) return
     
     const quienPagaFinal = nuevoConsumo.quienPagaOption === 'Otro' 
-      ? `Otro (${nuevoConsumo.quienPagaOtro || 'Familiar'})` 
+      ? `Otro (${nuevoConsumo.quienPagaOtro.trim() || 'Familiar'})` 
       : nuevoConsumo.quienPagaOption
 
-    await supabase.from('consumos_tarjetas').insert([{
+    const { error } = await supabase.from('consumos_tarjetas').insert([{
       tarjeta_id: parseInt(nuevoConsumo.tarjetaId),
       realiza: nuevoConsumo.realiza,
-      descripcion: nuevoConsumo.descripcion || 'Gasto Tarjeta',
-      monto_cuota: parseFloat(nuevoConsumo.montoCuota),
+      descripcion: nuevoConsumo.descripcion.trim() || 'Gasto Tarjeta',
+      monto_cuota: montoNum,
       cuota_actual: parseInt(nuevoConsumo.cuotaInicial) || 1,
       total_cuotas: parseInt(nuevoConsumo.totalCuotas) || 1,
       quien_paga: quienPagaFinal,
       periodo
     }])
 
+    if (error) {
+      alert('Error al guardar consumo de tarjeta: ' + error.message)
+      return
+    }
+
     setNuevoConsumo({ ...nuevoConsumo, descripcion: '', montoCuota: '' })
     cargarTodo()
   }
 
   const guardarAhorro = async (persona, monto) => {
-    await supabase.from('ahorros').upsert([{ persona, monto: parseFloat(monto) || 0 }], { onConflict: 'persona' })
+    const { error } = await supabase.from('ahorros').upsert([{ persona, monto: parseFloat(monto) || 0 }], { onConflict: 'persona' })
+    if (error) {
+      alert('Error al guardar ahorro: ' + error.message)
+    }
     cargarTodo()
   }
 
@@ -193,28 +237,28 @@ export default function App() {
     return { ...c, cuotaCalculada: cuotaActual, activa }
   }).filter(c => c.activa)
 
-  // CÁLCULOS GENERALES (Gastos compartidos fijos para todos los meses)
+  // GASTOS COMPARTIDOS (Se mantienen fijos en todos los meses)
   const totalCompartidos = gastosCompartidos.reduce((acc, item) => acc + Number(item.monto), 0)
   const mitadCompartidos = totalCompartidos / 2
 
-  // Ingresos
+  // INGRESOS
   const ingLisandro = ingresos.filter(i => i.persona === 'Lisandro' && i.periodo === periodo)
   const ingCatriel = ingresos.filter(i => i.persona === 'Catriel' && i.periodo === periodo)
   const totalIngLisandro = ingLisandro.reduce((acc, i) => acc + Number(i.monto), 0)
   const totalIngCatriel = ingCatriel.reduce((acc, i) => acc + Number(i.monto), 0)
 
-  // Gastos Propios Fijos (Se mantienen mes a mes)
+  // GASTOS PROPIOS FIJOS
   const gPropLisandro = gastosPropios.filter(g => g.persona === 'Lisandro')
   const gPropCatriel = gastosPropios.filter(g => g.persona === 'Catriel')
   const totalGPropLisandro = gPropLisandro.reduce((acc, g) => acc + Number(g.monto), 0)
   const totalGPropCatriel = gPropCatriel.reduce((acc, g) => acc + Number(g.monto), 0)
 
-  // Tarjetas
+  // TARJETAS
   const tarjLisandro = tarjetas.filter(t => t.persona === 'Lisandro')
   const tarjCatriel = tarjetas.filter(t => t.persona === 'Catriel')
   const tarjetasParaForm = tarjetas.filter(t => t.persona === nuevoConsumo.realiza)
 
-  // Consumos Tarjetas Propios
+  // CONSUMOS DE TARJETAS PROPIOS
   const consumosLisandroPropio = consumosActivosMes.filter(c => {
     const perteneceALisandro = tarjLisandro.some(t => t.id === c.tarjeta_id)
     return perteneceALisandro && c.quien_paga === 'Lisandro'
@@ -225,7 +269,7 @@ export default function App() {
     return perteneceACatriel && c.quien_paga === 'Catriel'
   }).reduce((acc, c) => acc + Number(c.monto_cuota), 0)
 
-  // Consumos Tarjetas Compartidos
+  // CONSUMOS DE TARJETAS COMPARTIDOS
   const tarjCompLisandro = consumosActivosMes.filter(c => {
     const perteneceALisandro = tarjLisandro.some(t => t.id === c.tarjeta_id)
     return perteneceALisandro && c.quien_paga === 'Compartido'
@@ -239,7 +283,7 @@ export default function App() {
   const totalTarjComp = tarjCompLisandro + tarjCompCatriel
   const mitadTarjComp = totalTarjComp / 2
 
-  // LIQUIDACIÓN DE TARJETAS COMPARTIDAS (NETO DE TRANSFERENCIA)
+  // LIQUIDACIÓN DE TARJETAS COMPARTIDAS
   const diffTarjComp = tarjCompLisandro - tarjCompCatriel
   const debeMonto = Math.abs(diffTarjComp) / 2
   let quienDebeTexto = '¡Las tarjetas compartidas están 100% al día!'
@@ -249,7 +293,7 @@ export default function App() {
     quienDebeTexto = `Lisandro le debe $${debeMonto.toLocaleString()} a Catriel`
   }
 
-  // GASTOS TOTALES EXACTOS (Gastos Propios + 50% G. Compartidos + Consumos Propios Tarjetas + 50% G. Compartidos Tarjetas)
+  // GASTOS TOTALES = Gastos Propios + 50% Gastos Compartidos Casa + Consumos Propios Tarjeta + 50% Consumos Compartidos Tarjeta
   const gastosTotalesLisandro = totalGPropLisandro + mitadCompartidos + consumosLisandroPropio + mitadTarjComp
   const gastosTotalesCatriel = totalGPropCatriel + mitadCompartidos + consumosCatrielPropio + mitadTarjComp
 
@@ -315,7 +359,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* GASTOS PROPIOS LISANDRO (Fijos mes a mes) */}
+            {/* GASTOS PROPIOS LISANDRO */}
             <div style={{ ...styles.boxLightBlue, marginTop: '8px' }}>
               <span style={styles.boxTitle}>GASTOS PROPIOS LISANDRO (Fijos)</span>
               {gPropLisandro.length === 0 ? (
@@ -703,7 +747,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* GASTOS PROPIOS CATRIEL (Fijos mes a mes) */}
+            {/* GASTOS PROPIOS CATRIEL */}
             <div style={{ ...styles.boxLightGreen, marginTop: '8px' }}>
               <span style={styles.boxTitle}>GASTOS PROPIOS CATRIEL (Fijos)</span>
               {gPropCatriel.length === 0 ? (
