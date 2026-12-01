@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
 
 export default function App() {
-  const [periodo, setPeriodo] = useState('2026-12')
+  const [periodo, setPeriodo] = useState('2026-10')
   const [cargando, setCargando] = useState(true)
 
   // ESTADOS DE DATOS
@@ -75,7 +75,10 @@ export default function App() {
     }
   }
 
-  // RESOLVER GASTOS FIJOS VIGENTES PARA UN PERÍODO SIN PISAR HISTORIAL ANTERIOR
+  // RESOLVER GASTOS VIGENTES PARA UN PERÍODO:
+  // - Usa el registro del período exacto si existe.
+  // - Si no existe en ese mes, toma el último registro vigente en meses anteriores o iguales (<= periodoActual),
+  //   manteniendo cambios a futuro hasta nueva modificación y sin alterar meses anteriores.
   const resolverVigentes = (lista, periodoActual, getClave) => {
     const grupos = new Map()
 
@@ -156,9 +159,13 @@ export default function App() {
     cargarTodo()
   }
 
-  const editarGastoFijoEnPeriodo = async (tabla, item, campoActual) => {
+  // Al editar un gasto en el mes `periodo`:
+  // - Si ya tiene un registro propio en `periodo`, actualiza ese registro.
+  // - Si viene heredado de un mes anterior (o sin período), crea uno nuevo con `periodo`
+  //   para que no cambie meses anteriores y sí aplique de este mes hacia adelante.
+  const editarGastoEnPeriodo = async (tabla, item, campoActual) => {
     const valorActual = item[campoActual]
-    const nuevoValor = prompt(`Editar ${campoActual} para ${periodo}:`, valorActual)
+    const nuevoValor = prompt(`Editar ${campoActual} a partir de ${periodo}:`, valorActual)
     if (nuevoValor === null || nuevoValor === '') return
     const valorParsed = !isNaN(nuevoValor) ? parseFloat(nuevoValor) : nuevoValor
 
@@ -177,7 +184,7 @@ export default function App() {
       }
       const { error } = await supabase.from(tabla).insert([nuevoRegistro])
       if (error) {
-        alert(`Error al crear versión para ${periodo} en ${tabla}: ` + error.message)
+        alert(`Error al guardar cambio desde ${periodo} en ${tabla}: ` + error.message)
         return
       }
     }
@@ -454,7 +461,7 @@ export default function App() {
                         >
                           {pagado ? '✅ Pagado' : '⏳ Pendiente'}
                         </button>
-                        <button onClick={() => editarGastoFijoEnPeriodo('gastos_propios', g, 'monto')} style={styles.btnIcon}>✏️</button>
+                        <button onClick={() => editarGastoEnPeriodo('gastos_propios', g, 'monto')} style={styles.btnIcon}>✏️</button>
                         <button onClick={() => borrarItem('gastos_propios', g.id)} style={styles.btnIcon}>🗑️</button>
                       </div>
                     </div>
@@ -587,7 +594,7 @@ export default function App() {
                       </td>
 
                       <td style={{ textAlign: 'center', padding: '6px' }}>
-                        <button onClick={() => editarGastoFijoEnPeriodo('gastos_compartidos', g, 'monto')} style={styles.btnIcon}>✏️</button>
+                        <button onClick={() => editarGastoEnPeriodo('gastos_compartidos', g, 'monto')} style={styles.btnIcon}>✏️</button>
                         <button onClick={() => borrarItem('gastos_compartidos', g.id)} style={styles.btnIcon}>🗑️</button>
                       </td>
                     </tr>
@@ -842,7 +849,7 @@ export default function App() {
                         >
                           {pagado ? '✅ Pagado' : '⏳ Pendiente'}
                         </button>
-                        <button onClick={() => editarGastoFijoEnPeriodo('gastos_propios', g, 'monto')} style={styles.btnIcon}>✏️</button>
+                        <button onClick={() => editarGastoEnPeriodo('gastos_propios', g, 'monto')} style={styles.btnIcon}>✏️</button>
                         <button onClick={() => borrarItem('gastos_propios', g.id)} style={styles.btnIcon}>🗑️</button>
                       </div>
                     </div>
